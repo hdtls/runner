@@ -3,8 +3,8 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:8.0-noble AS build
 ARG TARGETOS
 ARG TARGETARCH
 
-ARG DOCKER_VERSION=29.9.1
-ARG BUILDX_VERSION=0.38.0
+ARG DOCKER_VERSION=29.10.2
+ARG BUILDX_VERSION=0.39.1
 
 RUN apt-get update -y && apt-get install -y curl unzip
 
