@@ -3,8 +3,8 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:8.0-noble AS build
 ARG TARGETOS
 ARG TARGETARCH
 
-ARG DOCKER_VERSION=29.9.1
-ARG BUILDX_VERSION=0.38.0
+ARG DOCKER_VERSION=29.10.2
+ARG BUILDX_VERSION=0.39.1
 
 RUN apt-get update -y && apt-get install -y curl unzip
 
@@ -39,20 +39,20 @@ ENV ImageOS=ubuntu24
 
 # 'gpg-agent' and 'software-properties-common' are needed for the 'add-apt-repository' command that follows
 RUN apt update -y \
-    && apt install -y --no-install-recommends sudo lsb-release gpg-agent software-properties-common curl jq unzip \
+    && apt install -y --no-install-recommends sudo lsb-release gpg-agent software-properties-common curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure git-core/ppa based on guidance here:  https://git-scm.com/download/linux
+# Configure git-core/ppa, GitHub CLI, and Node.js 24.x repositories
 RUN add-apt-repository ppa:git-core/ppa \
-    && apt update -y \
-    && apt install -y git \
-    && rm -rf /var/lib/apt/lists/*
+    && mkdir -p -m 755 /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \
+    && sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash
 
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash \
-    && apt update -y \
-    && apt install -y nodejs \
-    && apt install -y shellcheck yamllint \
-    && apt install -y python3-pip \
+# Install dependencies
+RUN apt update -y \
+    && apt install -y git gh jq unzip nodejs shellcheck yamllint python3-pip \
     && python3 -m pip config --global set global.break-system-packages true \
     && rm -rf /var/cache/* /var/log/* /var/lib/apt/lists/*
 
