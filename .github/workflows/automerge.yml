@@ -1,0 +1,69 @@
+name: Dependabot
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  create-merge-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get latest CLI and buildx releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUILDX_VERSION=$(gh release view --repo docker/buildx --json tagName -q .tagName)
+          DOCKER_VERSION=$(gh api repos/docker/cli/tags --jq '.[0].name')
+
+          BUILDX_VERSION=${BUILDX_VERSION#v}
+          DOCKER_VERSION=${DOCKER_VERSION#v}
+          
+          echo "buildx=$BUILDX_VERSION" >> "$GITHUB_OUTPUT"
+          echo "cli=$DOCKER_VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+
+      - name: Bump docker CLI and buildx versions in Dockerfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDX_VERSION: ${{ steps.releases.outputs.buildx }}
+          DOCKER_VERSION: ${{ steps.releases.outputs.cli }}
+        run: |
+          PR_BRANCH="github-actions/merge-${GITHUB_REF_NAME}-$(date +%Y-%m-%d_%H-%M)"
+
+          # Without this, we can't perform git operations in GitHub actions.
+          git config --global --add safe.directory "$(realpath .)"
+          git config --local user.name ' github-actions[bot]'
+          git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          git checkout "$GITHUB_REF_NAME"
+          git checkout -b "$PR_BRANCH"
+
+          sed -i "s/^ARG BUILDX_VERSION=.*/ARG BUILDX_VERSION=$BUILDX_VERSION/" Dockerfile
+          sed -i "s/^ARG DOCKER_VERSION=.*/ARG DOCKER_VERSION=$DOCKER_VERSION/" Dockerfile
+
+          git add Dockerfile
+
+          if git diff --cached --quiet; then
+            echo "Nothing to merge"
+            exit 0
+          fi
+
+          git commit -m "build(deps): bump docker CLI and buildx versions to $DOCKER_VERSION and $BUILDX_VERSION"
+
+          git push --set-upstream origin "$PR_BRANCH"
+
+          gh pr create \
+            --base "$GITHUB_REF_NAME" \
+            --head "$PR_BRANCH" \
+            --title "build(deps): bump docker CLI and buildx versions to $DOCKER_VERSION and $BUILDX_VERSION" \
+            --body-file - <<EOF            
+          Bumps github.com/docker/cli to $DOCKER_VERSION
+          Bumps github.com/docker/buildx to $BUILDX_VERSION.
+          EOF
